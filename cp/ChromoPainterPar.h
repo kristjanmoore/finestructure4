@@ -62,6 +62,8 @@ extern "C" {
 
     int printnorecprobs; // whether we print the probability of no recombination
 
+    int num_threads; // requested OpenMP thread count (0 means library default)
+
     // REAL PARAMETERS START HERE
     double small_recom_val; // Smallest recombination rate allowed
     double small_copy_val; // (!!!) copy props per hap not allowed to go below this value, even if E-M wants to make them lower (!!!)

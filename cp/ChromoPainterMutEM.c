@@ -2,6 +2,9 @@
 #include <setjmp.h>
 #include "ChromoPainterMutEM.h"
 #include "ChromoPainterConstants.h"
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 
 
@@ -94,9 +97,24 @@ void assignParameters(struct param_t *Par,struct infiles_t *Infiles,struct files
 	    Par->errormode=1;
 	}
     if (strcmp(argv[i],"--noexitonerrors")==0)
-	{
-	    Par->errormode=2;
-	}
+        {
+            Par->errormode=2;
+        }
+    if (strcmp(argv[i],"--threads")==0)
+        {
+          if ((i+1) >= argc || argv[(i+1)][0] == '-')
+            {
+              fprintf(Par->out,"You must provide a positive integer argument to --threads.\n");
+              usage(Par->out);
+              stop_on_error(1,Par->errormode,Par->err);
+            }
+          Par->num_threads = atoi(argv[(i+1)]);
+          if (Par->num_threads <= 0)
+            {
+              fprintf(Par->out,"Invalid thread count '%s'; please supply a positive integer.\n",argv[(i+1)]);
+              stop_on_error(1,Par->errormode,Par->err);
+            }
+        }
     if ((strcmp(argv[i],"-help")==0) || (strcmp(argv[i],"--help")==0) || (strcmp(argv[i],"-h")==0))
 	{
 	  usage(Par->out);
@@ -564,6 +582,17 @@ int chromopainter(int argc, char *argv[])
 
   fprintf(Par->out,"Assigning parameters from command line\n");
   assignParameters(Par,Infiles,Outfiles,argc,argv);
+
+#ifdef _OPENMP
+  if(Par->num_threads>0){
+    omp_set_num_threads(Par->num_threads);
+    if(Par->verbose) fprintf(Par->out,"Using %d OpenMP threads\n",Par->num_threads);
+  }
+#else
+  if(Par->num_threads>0){
+    fprintf(Par->out,"Warning: --threads requested but OpenMP support is not available; running single-threaded.\n");
+  }
+#endif
   
   if(Par->vverbose) fprintf(Par->out,"Opening output files\n");
   openOutfiles(Outfiles);

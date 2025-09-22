@@ -56,6 +56,7 @@ public:
 		thinin(1),
 		verbose(0),
 		silent(0),
+		ompthreads(0),
 		test_max(1500),
 		userefonly(0),
 		pcaprob(0.0),
@@ -69,6 +70,7 @@ public:
 	int thinin;
 	int verbose;
 	int silent;
+	int ompthreads;
 	int test_max;
 	int userefonly;
 	double pcaprob;

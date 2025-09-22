@@ -13,6 +13,10 @@
 #include "rng.h"
 #include "fsxml.h"
 #include "finesfunctions.h"
+#include <limits>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using namespace std;
 namespace fines
@@ -38,6 +42,7 @@ IMPORTANT OPTIONS FOR BASIC USAGE:\n\
     -z <num>		Thin interval in the output file, for MCMC method (default: 1).\n\
     -t <num>		Maximum number of tree comparisons for splitting/merging (default: 1500).\n\
     -v          	Verbose mode\n\
+    --threads <num>     Limit OpenMP worker threads (default: use all available when supported).\n\
     -V          	Print Version info\n\
     -h          	This help message\n\
     -H          	More detailed help with all options listed\n\
@@ -105,6 +110,7 @@ INITIAL VALUES:\n\
 			populations.  Default is 1.\n\
     -s <s>		Sets the RNG seed to s (>0)\n\
     -i <i>		Ignores the first i lines of the input file\n\
+    --threads <num>     Limit OpenMP worker threads (default: use all available when supported).\n\
 TREE OPTIONS:\n\
     -k <num>		Change the tree building algorithm.\n\
 			0:	Discard all ordering and likelihood information (default).\n\
@@ -433,6 +439,26 @@ int finestructure(int argc, char *argv[])
     cout<<help<<endl<<fullhelp<<endl;return 0;
   }else if(args[argon].compare("-V")==0) {
     printVersion();  return 0;
+  }else if(args[argon].compare("--threads")==0 && (argon+1<args.size())) {
+    char *endptr = NULL;
+    long parsed = strtol(args[argon+1].c_str(), &endptr, 10);
+    if(endptr==args[argon+1].c_str() || *endptr!='\0' || parsed<=0 || parsed>std::numeric_limits<int>::max()) {
+      cout<<"Wrong arguments: --threads requires a positive integer."<<endl<<help<<endl;return 1;
+    }
+    opt.ompthreads=static_cast<int>(parsed);
+    args.erase(args.begin()+argon,args.begin()+argon+2);
+  }else if(args[argon].compare(0,10,"--threads=")==0) {
+    string threadval=args[argon].substr(10);
+    if(threadval.size()==0) {
+      cout<<"Wrong arguments: --threads requires a positive integer."<<endl<<help<<endl;return 1;
+    }
+    char *endptr = NULL;
+    long parsed = strtol(threadval.c_str(), &endptr, 10);
+    if(endptr==threadval.c_str() || *endptr!='\0' || parsed<=0 || parsed>std::numeric_limits<int>::max()) {
+      cout<<"Wrong arguments: --threads requires a positive integer."<<endl<<help<<endl;return 1;
+    }
+    opt.ompthreads=static_cast<int>(parsed);
+    args.erase(args.begin()+argon);
   }else if(args[argon][0]=='-') {
     cout<<"Wrong arguments: did not recognise "<<args[argon]<<" (does i require an argument?)"<<endl<<help<<endl;return 1;
   }else{
@@ -449,6 +475,19 @@ int finestructure(int argc, char *argv[])
       priorstring="";
     }
 
+
+#ifdef _OPENMP
+  if(opt.ompthreads>0){
+    omp_set_num_threads(opt.ompthreads);
+    if(opt.verbose) {
+      cout<<"Using "<<opt.ompthreads<<" OpenMP threads"<<endl;
+    }
+  }
+#else
+  if(opt.ompthreads>0){
+    cerr<<"Warning: --threads requested but OpenMP support is not available; running single-threaded."<<endl;
+  }
+#endif
 
   if (args.size()<1) {cout<<help<<endl;return 0;}
   my_rng * rng = seedrng(seed,opt.verbose);// 0 means use /dev/random or clock.
