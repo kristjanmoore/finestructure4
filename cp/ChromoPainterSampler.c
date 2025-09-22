@@ -1,10 +1,146 @@
 #include "ChromoPainterSampler.h"
 
 #include <time.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #define MIN_THETA 1e-8
 #define MIN_NE 1e-8
 #define SMALL_NUM 1e-20
+
+static void sampler_workspace_clear(struct sampler_workspace *workspace) {
+  if (!workspace) return;
+  free(workspace->Alphamat);
+  free(workspace->Alphamat_data);
+  free(workspace->TransProb);
+  free(workspace->sample_state);
+  free(workspace->copy_prob_new);
+  free(workspace->copy_prob_newSTART);
+  free(workspace->Alphasumvec);
+  free(workspace->corrected_chunk_count);
+  free(workspace->expected_chunk_length);
+  free(workspace->expected_differences);
+  free(workspace->regional_chunk_count_sum_final);
+  free(workspace->regional_chunk_count_sum_squared_final);
+  free(workspace->snp_info_measure);
+  free(workspace->exp_copy_pop);
+  free(workspace->BetavecPREV);
+  free(workspace->BetavecCURRENT);
+  free(workspace->expected_transition_prob);
+  free(workspace->ind_snp_sum_vec);
+  free(workspace->regional_chunk_count);
+  free(workspace->regional_chunk_count_sum);
+
+  workspace->Alphamat = NULL;
+  workspace->Alphamat_data = NULL;
+  workspace->TransProb = NULL;
+  workspace->sample_state = NULL;
+  workspace->copy_prob_new = NULL;
+  workspace->copy_prob_newSTART = NULL;
+  workspace->Alphasumvec = NULL;
+  workspace->corrected_chunk_count = NULL;
+  workspace->expected_chunk_length = NULL;
+  workspace->expected_differences = NULL;
+  workspace->regional_chunk_count_sum_final = NULL;
+  workspace->regional_chunk_count_sum_squared_final = NULL;
+  workspace->snp_info_measure = NULL;
+  workspace->exp_copy_pop = NULL;
+  workspace->BetavecPREV = NULL;
+  workspace->BetavecCURRENT = NULL;
+  workspace->expected_transition_prob = NULL;
+  workspace->ind_snp_sum_vec = NULL;
+  workspace->regional_chunk_count = NULL;
+  workspace->regional_chunk_count_sum = NULL;
+
+  workspace->allocated_nhaps = 0;
+  workspace->allocated_nloci = 0;
+  workspace->allocated_ndonorpops = 0;
+}
+
+void sampler_workspace_init(struct sampler_workspace *workspace) {
+  if (!workspace) return;
+  workspace->Alphamat = NULL;
+  workspace->Alphamat_data = NULL;
+  workspace->TransProb = NULL;
+  workspace->sample_state = NULL;
+  workspace->copy_prob_new = NULL;
+  workspace->copy_prob_newSTART = NULL;
+  workspace->Alphasumvec = NULL;
+  workspace->corrected_chunk_count = NULL;
+  workspace->expected_chunk_length = NULL;
+  workspace->expected_differences = NULL;
+  workspace->regional_chunk_count_sum_final = NULL;
+  workspace->regional_chunk_count_sum_squared_final = NULL;
+  workspace->snp_info_measure = NULL;
+  workspace->exp_copy_pop = NULL;
+  workspace->BetavecPREV = NULL;
+  workspace->BetavecCURRENT = NULL;
+  workspace->expected_transition_prob = NULL;
+  workspace->ind_snp_sum_vec = NULL;
+  workspace->regional_chunk_count = NULL;
+  workspace->regional_chunk_count_sum = NULL;
+  workspace->allocated_nhaps = 0;
+  workspace->allocated_nloci = 0;
+  workspace->allocated_ndonorpops = 0;
+}
+
+void sampler_workspace_free(struct sampler_workspace *workspace) {
+  sampler_workspace_clear(workspace);
+}
+
+int sampler_workspace_reserve(struct sampler_workspace *workspace, int nhaps, int nloci, int ndonorpops) {
+  if (!workspace) return -1;
+  if (nhaps <= workspace->allocated_nhaps &&
+      nloci <= workspace->allocated_nloci &&
+      ndonorpops <= workspace->allocated_ndonorpops) {
+    return 0;
+  }
+
+  sampler_workspace_clear(workspace);
+
+  workspace->Alphamat = malloc((size_t)nhaps * sizeof(double *));
+  workspace->Alphamat_data = malloc((size_t)nhaps * (size_t)nloci * sizeof(double));
+  workspace->TransProb = malloc((size_t)nloci * sizeof(double));
+  workspace->sample_state = malloc((size_t)nloci * sizeof(int));
+  workspace->copy_prob_new = malloc((size_t)nhaps * sizeof(double));
+  workspace->copy_prob_newSTART = malloc((size_t)nhaps * sizeof(double));
+  workspace->Alphasumvec = malloc((size_t)nloci * sizeof(double));
+  workspace->corrected_chunk_count = malloc((size_t)nhaps * sizeof(double));
+  workspace->expected_chunk_length = malloc((size_t)nhaps * sizeof(double));
+  workspace->expected_differences = malloc((size_t)nhaps * sizeof(double));
+  workspace->regional_chunk_count_sum_final = malloc((size_t)ndonorpops * sizeof(double));
+  workspace->regional_chunk_count_sum_squared_final = malloc((size_t)ndonorpops * sizeof(double));
+  workspace->snp_info_measure = malloc((size_t)ndonorpops * sizeof(double));
+  workspace->exp_copy_pop = malloc((size_t)ndonorpops * sizeof(double));
+  workspace->BetavecPREV = malloc((size_t)nhaps * sizeof(double));
+  workspace->BetavecCURRENT = malloc((size_t)nhaps * sizeof(double));
+  workspace->expected_transition_prob = malloc((size_t)nloci * sizeof(double));
+  workspace->ind_snp_sum_vec = malloc((size_t)ndonorpops * sizeof(double));
+  workspace->regional_chunk_count = malloc((size_t)nhaps * sizeof(double));
+  workspace->regional_chunk_count_sum = malloc((size_t)ndonorpops * sizeof(double));
+
+  if (!workspace->Alphamat || !workspace->Alphamat_data || !workspace->TransProb ||
+      !workspace->sample_state || !workspace->copy_prob_new || !workspace->copy_prob_newSTART ||
+      !workspace->Alphasumvec || !workspace->corrected_chunk_count || !workspace->expected_chunk_length ||
+      !workspace->expected_differences || !workspace->regional_chunk_count_sum_final ||
+      !workspace->regional_chunk_count_sum_squared_final || !workspace->snp_info_measure ||
+      !workspace->exp_copy_pop || !workspace->BetavecPREV || !workspace->BetavecCURRENT ||
+      !workspace->expected_transition_prob || !workspace->ind_snp_sum_vec ||
+      !workspace->regional_chunk_count || !workspace->regional_chunk_count_sum) {
+    sampler_workspace_clear(workspace);
+    return -1;
+  }
+
+  for (int i = 0; i < nhaps; i++) {
+    workspace->Alphamat[i] = workspace->Alphamat_data + (size_t)i * (size_t)nloci;
+  }
+
+  workspace->allocated_nhaps = nhaps;
+  workspace->allocated_nloci = nloci;
+  workspace->allocated_ndonorpops = ndonorpops;
+  return 0;
+}
 
 ///////////////////////////////////////
 ///////////////////////////////////////
@@ -48,16 +184,20 @@ double InitialiseForward(int * newh, int ** existing_h, double ** Alphamat, doub
   double ObsStateProb;
 
   // Initial values
+#ifdef _OPENMP
+  #pragma omp parallel for reduction(+:Alphasum) if(*p_Nhaps > 8)
+#endif
   for (i=0; i < *p_Nhaps; i++)
     {
+      double ObsStateProb;
       if(newh[0]==9) {
-	ObsStateProb=1.0;
+        ObsStateProb=1.0;
       }else if(newh[0]==8) {
-	ObsStateProb = (1-SMALL_NUM) * (newh[0] == existing_h[i][0]) + SMALL_NUM * (newh[0] != existing_h[i][0]);
+        ObsStateProb = (1-SMALL_NUM) * (newh[0] == existing_h[i][0]) + SMALL_NUM * (newh[0] != existing_h[i][0]);
       }else{
-	ObsStateProb = (1-MutProb_vec[i]) * (newh[0] == existing_h[i][0]) + MutProb_vec[i] * (newh[0] != existing_h[i][0]);
+        ObsStateProb = (1-MutProb_vec[i]) * (newh[0] == existing_h[i][0]) + MutProb_vec[i] * (newh[0] != existing_h[i][0]);
       }
-      
+
       Alphamat[i][0] = log(copy_probSTART[i]*ObsStateProb);
       Alphasum = Alphasum + exp(Alphamat[i][0])*TransProb[0];
     }
@@ -88,20 +228,29 @@ double forwardAlgorithm(int * newh, int ** existing_h, double ** Alphamat, doubl
     {
       Alphasumnew = 0.0;
       large_num = -1.0*Alphasum;
+      double expAlphasumScaled = exp(Alphasum+large_num);
+#ifdef _OPENMP
+      #pragma omp parallel for reduction(+:Alphasumnew) if(*p_Nhaps > 8)
+#endif
       for (i=0; i < *p_Nhaps; i++)
-	{
-	  if(newh[locus]==9) {
-	    ObsStateProb=1.0;
-	  }else if(newh[locus]==8) {
-	    ObsStateProb = (1-SMALL_NUM) * (newh[locus] == existing_h[i][locus]) + SMALL_NUM * (newh[locus] != existing_h[i][locus]);
-	  }else{
-	    ObsStateProb = (1-MutProb_vec[i]) * (newh[locus] == existing_h[i][locus]) + MutProb_vec[i] * (newh[locus] != existing_h[i][locus]);
-	  }
+        {
+          double ObsStateProb;
+          if(newh[locus]==9) {
+            ObsStateProb=1.0;
+          }else if(newh[locus]==8) {
+            ObsStateProb = (1-SMALL_NUM) * (newh[locus] == existing_h[i][locus]) + SMALL_NUM * (newh[locus] != existing_h[i][locus]);
+          }else{
+            ObsStateProb = (1-MutProb_vec[i]) * (newh[locus] == existing_h[i][locus]) + MutProb_vec[i] * (newh[locus] != existing_h[i][locus]);
+          }
 
-	  Alphamat[i][locus] = log(ObsStateProb*copy_prob[i]*exp(Alphasum+large_num) + ObsStateProb*(1-TransProb[(locus-1)])*exp(Alphamat[i][(locus-1)]+large_num)) - large_num;
-	  if (locus < (*p_Nloci - 1)) Alphasumnew = Alphasumnew + exp(Alphamat[i][locus]+large_num)*TransProb[locus];
-	  if (locus == (*p_Nloci - 1)) Alphasumnew = Alphasumnew + exp(Alphamat[i][locus]+large_num);
-	}
+          double stayProb = ObsStateProb*(1-TransProb[(locus-1)])*exp(Alphamat[i][(locus-1)]+large_num);
+          double switchProb = ObsStateProb*copy_prob[i]*expAlphasumScaled;
+          double alpha = log(switchProb + stayProb) - large_num;
+          Alphamat[i][locus] = alpha;
+          double weight = exp(alpha+large_num);
+          if (locus < (*p_Nloci - 1)) Alphasumnew = Alphasumnew + weight*TransProb[locus];
+          if (locus == (*p_Nloci - 1)) Alphasumnew = Alphasumnew + weight;
+        }
       Alphasum = log(Alphasumnew)-large_num;
     }
 
@@ -131,32 +280,36 @@ double forwardAlgorithm(int * newh, int ** existing_h, double ** Alphamat, doubl
 ///////////////////////////////////////////////
 // Backwards algorithm
 
-void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,double p_rhobar, double * N_e_new,int * newh, int ** existing_h, double ** Alphamat, double * lambda, double delta,double * MutProb_vec, int *p_Nhaps,int *p_Nloci,double * copy_prob,double * copy_prob_new,double * copy_prob_newSTART, double *corrected_chunk_count, double *expected_chunk_length, double * expected_differences,double *regional_chunk_count_sum_final,double *regional_chunk_count_sum_squared_final, int *num_regions, double * copy_probSTART, double * TransProb,int * pop_vec,double *pos, double * snp_info_measure, struct files_t *Outfiles, struct param_t *Par){
+void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,double p_rhobar, double * N_e_new,int * newh, int ** existing_h, double ** Alphamat, double * lambda, double delta,double * MutProb_vec, int *p_Nhaps,int *p_Nloci,double * copy_prob,double * copy_prob_new,double * copy_prob_newSTART, double *corrected_chunk_count, double *expected_chunk_length, double * expected_differences,double *regional_chunk_count_sum_final,double *regional_chunk_count_sum_squared_final, int *num_regions, double * copy_probSTART, double * TransProb,int * pop_vec,double *pos, double * snp_info_measure, struct files_t *Outfiles, struct param_t *Par, struct sampler_workspace *workspace){
 
   double total_regional_chunk_count,total_gen_dist;
   double Betasum, Betasumnew;
   double large_num;
   int i,locus;
-  double total_prob,total_prob_from_i_to_i,total_prob_to_i_exclude_i;
-  double total_prob_from_i_exclude_i,total_prob_from_any_to_any_exclude_i;
+  double total_prob;
   double constant_exclude_i,constant_from_i_to_i,constant_exclude_i_both_sides;
-  
+
   double ObsStateProb, ObsStateProbPREV;
 
   double total_ind_sum;
   double expected_chunk_length_sum;
   double sum_prob;
-  double * exp_copy_pop=malloc(ndonorpops * sizeof(double));
-  double * BetavecPREV = malloc(*p_Nhaps * sizeof(double));
-  double * BetavecCURRENT = malloc(*p_Nhaps * sizeof(double));
-  double * expected_transition_prob = malloc((*p_Nloci-1)*sizeof(double));
-  double * ind_snp_sum_vec = malloc(ndonorpops * sizeof(double));
+  if (!workspace) {
+    fprintf(Par->out,"Sampler::backwardAlgorithm error: workspace unavailable\n");
+    stop_on_error(1,Par->errormode,Par->err);
+    return;
+  }
 
-  double * regional_chunk_count = malloc(*p_Nhaps * sizeof(double));
-  double * regional_chunk_count_sum = malloc(ndonorpops * sizeof(double));
+  double * exp_copy_pop = workspace->exp_copy_pop;
+  double * BetavecPREV = workspace->BetavecPREV;
+  double * BetavecCURRENT = workspace->BetavecCURRENT;
+  double * expected_transition_prob = workspace->expected_transition_prob;
+  double * ind_snp_sum_vec = workspace->ind_snp_sum_vec;
+  double * regional_chunk_count = workspace->regional_chunk_count;
+  double * regional_chunk_count_sum = workspace->regional_chunk_count_sum;
 
   double rounding_val = 1.0/10000000.0;  // for regional_counts; c is a bit lame
-  
+
   for (i=0; i < ndonorpops; i++)
     {
       regional_chunk_count_sum[i] = 0.0;
@@ -179,23 +332,31 @@ void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,
   if (finalrun)
     {
       for (i=0; i < ndonorpops; i++)
-	exp_copy_pop[i]=0.0;
+        exp_copy_pop[i]=0.0;
     }
 
+#ifdef _OPENMP
+  #pragma omp parallel for reduction(+:Betasum) if(*p_Nhaps > 8)
+#endif
   for(i=0; i < *p_Nhaps; i++)
     {
-      
-	  if(newh[locus]==9) {
-	    ObsStateProb=1.0;
-	  }else if(newh[locus]==8) {
-	    ObsStateProb = (1-SMALL_NUM) * (newh[(*p_Nloci-1)] == existing_h[i][(*p_Nloci-1)]) + SMALL_NUM * (newh[(*p_Nloci-1)] != existing_h[i][(*p_Nloci-1)]);
-	  }else{
-	    ObsStateProb = (1-MutProb_vec[i]) * (newh[(*p_Nloci-1)] == existing_h[i][(*p_Nloci-1)]) + MutProb_vec[i] * (newh[(*p_Nloci-1)] != existing_h[i][(*p_Nloci-1)]);
-	  }
+
+          if(newh[locus]==9) {
+            ObsStateProb=1.0;
+          }else if(newh[locus]==8) {
+            ObsStateProb = (1-SMALL_NUM) * (newh[(*p_Nloci-1)] == existing_h[i][(*p_Nloci-1)]) + SMALL_NUM * (newh[(*p_Nloci-1)] != existing_h[i][(*p_Nloci-1)]);
+          }else{
+            ObsStateProb = (1-MutProb_vec[i]) * (newh[(*p_Nloci-1)] == existing_h[i][(*p_Nloci-1)]) + MutProb_vec[i] * (newh[(*p_Nloci-1)] != existing_h[i][(*p_Nloci-1)]);
+          }
 
       BetavecPREV[i] = 0.0;
       Betasum = Betasum + TransProb[(*p_Nloci-2)]*copy_prob[i]*ObsStateProb*exp(BetavecPREV[i]);
-      if (finalrun) exp_copy_pop[pop_vec[i]]=exp_copy_pop[pop_vec[i]]+exp(BetavecPREV[i]+Alphamat[i][(*p_Nloci-1)]-Alphasum);
+      if (finalrun) {
+#ifdef _OPENMP
+#pragma omp atomic
+#endif
+        exp_copy_pop[pop_vec[i]]=exp_copy_pop[pop_vec[i]]+exp(BetavecPREV[i]+Alphamat[i][(*p_Nloci-1)]-Alphasum);
+      }
 
       // for estimating new mutation rates:
       expected_differences[i]=expected_differences[i]+exp(Alphamat[i][(*p_Nloci-1)]-Alphasum)*(newh[(*p_Nloci-1)] != existing_h[i][(*p_Nloci-1)]);
@@ -212,68 +373,91 @@ void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,
       Betasumnew = 0.0;
       large_num = -1.0*Betasum;
       total_prob=0.0;
-      
+
       constant_exclude_i = 0.5;
       constant_from_i_to_i = 1.0;
       constant_exclude_i_both_sides = 0.0;
       expected_chunk_length_sum=0.0;
       sum_prob=0.0;
       if (finalrun)
-	{
-	  for (i=0; i < ndonorpops; i++)
-	    exp_copy_pop[i]=0.0;
-	}
+        {
+          for (i=0; i < ndonorpops; i++)
+            exp_copy_pop[i]=0.0;
+        }
+      double expBetasumScaled = exp(Betasum+large_num);
+#ifdef _OPENMP
+      #pragma omp parallel for reduction(+:Betasumnew,total_prob,total_regional_chunk_count,expected_chunk_length_sum,sum_prob) if(*p_Nhaps > 8)
+#endif
       for (i = 0; i < *p_Nhaps; i++)
-	{
-	  if(newh[locus]==9) {
-	    ObsStateProb=1.0;
-	  }else if(newh[locus]==8) {
-	    ObsStateProb = (1-SMALL_NUM) * (newh[locus] == existing_h[i][locus]) + SMALL_NUM * (newh[locus] != existing_h[i][locus]);
-	  }else{
-	    ObsStateProb = (1-MutProb_vec[i]) * (newh[locus] == existing_h[i][locus]) + MutProb_vec[i] * (newh[locus] != existing_h[i][locus]);
-	  }
+        {
+          if(newh[locus]==9) {
+            ObsStateProb=1.0;
+          }else if(newh[locus]==8) {
+            ObsStateProb = (1-SMALL_NUM) * (newh[locus] == existing_h[i][locus]) + SMALL_NUM * (newh[locus] != existing_h[i][locus]);
+          }else{
+            ObsStateProb = (1-MutProb_vec[i]) * (newh[locus] == existing_h[i][locus]) + MutProb_vec[i] * (newh[locus] != existing_h[i][locus]);
+          }
 
-	  if(newh[locus+1]==9) {
-	    ObsStateProbPREV=1.0;
-	  }else if(newh[locus+1]==8) {
-	    ObsStateProbPREV = (1-SMALL_NUM) * (newh[(locus+1)] == existing_h[i][(locus+1)]) + SMALL_NUM * (newh[(locus+1)] != existing_h[i][(locus+1)]);
-	  }else {
-	    ObsStateProbPREV = (1-MutProb_vec[i]) * (newh[(locus+1)] == existing_h[i][(locus+1)]) + MutProb_vec[i] * (newh[(locus+1)] != existing_h[i][(locus+1)]);
-	  }
-	  
-	  BetavecCURRENT[i] = log(exp(Betasum+large_num) + (1-TransProb[locus]) * ObsStateProbPREV*exp(BetavecPREV[i] + large_num)) - large_num;
-	  if (locus > 0) Betasumnew = Betasumnew + TransProb[(locus-1)]*copy_prob[i]*ObsStateProb*exp(BetavecCURRENT[i] + large_num);
-	  if (locus == 0) copy_prob_newSTART[i] = exp(Alphamat[i][0] + BetavecCURRENT[i] - Alphasum);
-	  total_prob = total_prob + exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]);
+          if(newh[locus+1]==9) {
+            ObsStateProbPREV=1.0;
+          }else if(newh[locus+1]==8) {
+            ObsStateProbPREV = (1-SMALL_NUM) * (newh[(locus+1)] == existing_h[i][(locus+1)]) + SMALL_NUM * (newh[(locus+1)] != existing_h[i][(locus+1)]);
+          }else {
+            ObsStateProbPREV = (1-MutProb_vec[i]) * (newh[(locus+1)] == existing_h[i][(locus+1)]) + MutProb_vec[i] * (newh[(locus+1)] != existing_h[i][(locus+1)]);
+          }
 
-	  copy_prob_new[i] = copy_prob_new[i] + exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]);
+          double total_prob_from_i_to_i_local;
+          double total_prob_to_i_exclude_i_local;
+          double total_prob_from_i_exclude_i_local;
+          double total_prob_from_any_to_any_exclude_i_local;
 
-	  total_prob_from_i_to_i = exp(Alphamat[i][locus]+BetavecPREV[i]-Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
-	  total_prob_to_i_exclude_i = exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
-	  total_prob_from_i_exclude_i = exp(Alphamat[i][locus]+BetavecCURRENT[i]-Alphasum) - exp(Alphamat[i][locus]+BetavecPREV[i]-Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
-	  total_prob_from_any_to_any_exclude_i = 1.0-exp(Alphamat[i][locus]+BetavecCURRENT[i]-Alphasum)-exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)+exp(Alphamat[i][locus]+BetavecPREV[i]-Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
-	  
-	  regional_chunk_count[i]=regional_chunk_count[i]+(exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]));
-	  total_regional_chunk_count=total_regional_chunk_count+(exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]));
-	  ind_snp_sum_vec[pop_vec[i]]=ind_snp_sum_vec[pop_vec[i]]+(exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]));
-	  
-	  corrected_chunk_count[i]=corrected_chunk_count[i]+(exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum)-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]));
-	  if (Par->unlinked_ind==0 && lambda[locus]>=0) expected_chunk_length[i]=expected_chunk_length[i]+100*(pos[locus+1]-pos[locus])*delta*lambda[locus]*(constant_from_i_to_i*total_prob_from_i_to_i+constant_exclude_i*(total_prob_to_i_exclude_i+total_prob_from_i_exclude_i)+constant_exclude_i_both_sides*total_prob_from_any_to_any_exclude_i);  // multiply by 100 to get cM
-	  expected_chunk_length_sum=expected_chunk_length_sum+constant_from_i_to_i*total_prob_from_i_to_i+constant_exclude_i*(total_prob_to_i_exclude_i+total_prob_from_i_exclude_i)+constant_exclude_i_both_sides*total_prob_from_any_to_any_exclude_i;
+          BetavecCURRENT[i] = log(expBetasumScaled + (1-TransProb[locus]) * ObsStateProbPREV*exp(BetavecPREV[i] + large_num)) -large_num;
+          double expCurrent = exp(BetavecCURRENT[i] + large_num);
+          if (locus > 0) Betasumnew = Betasumnew + TransProb[(locus-1)]*copy_prob[i]*ObsStateProb*expCurrent;
+          if (locus == 0) copy_prob_newSTART[i] = exp(Alphamat[i][0] + BetavecCURRENT[i] - Alphasum);
+          double expPrev = exp(Alphamat[i][(locus+1)]+BetavecPREV[i]-Alphasum);
+          double expStay = exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]);
+          double contribution = expPrev - expStay;
+          total_prob = total_prob + contribution;
 
-	  // for estimating new mutation rates:
-	  expected_differences[i]=expected_differences[i]+exp(Alphamat[i][locus]+BetavecCURRENT[i]-Alphasum)*(newh[locus] != existing_h[i][locus]);
-	  BetavecPREV[i] = BetavecCURRENT[i];
+          copy_prob_new[i] = copy_prob_new[i] + contribution;
 
-	  if (finalrun) exp_copy_pop[pop_vec[i]]=exp_copy_pop[pop_vec[i]]+exp(BetavecCURRENT[i]+Alphamat[i][locus]-Alphasum);
+          total_prob_from_i_to_i_local = exp(Alphamat[i][locus]+BetavecPREV[i]-Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
+          total_prob_to_i_exclude_i_local = expPrev-exp(Alphamat[i][locus]+BetavecPREV[i]- Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
+          total_prob_from_i_exclude_i_local = exp(Alphamat[i][locus]+BetavecCURRENT[i]-Alphasum) - exp(Alphamat[i][locus]+BetavecPREV[i]-Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
+          total_prob_from_any_to_any_exclude_i_local = 1.0-exp(Alphamat[i][locus]+BetavecCURRENT[i]-Alphasum)-expPrev+exp(Alphamat[i][locus]+BetavecPREV[i]-Alphasum)*ObsStateProbPREV*(1-TransProb[locus]+TransProb[locus]*copy_prob[i]);
 
-	  sum_prob=sum_prob+total_prob_from_i_to_i+total_prob_to_i_exclude_i+total_prob_from_i_exclude_i;
+          regional_chunk_count[i]=regional_chunk_count[i]+contribution;
+          total_regional_chunk_count=total_regional_chunk_count+contribution;
+#ifdef _OPENMP
+#pragma omp atomic
+#endif
+          ind_snp_sum_vec[pop_vec[i]]=ind_snp_sum_vec[pop_vec[i]]+contribution;
 
-	  // for calculating the total probability of a recombination between locus and i
-	  //fprintf(Par->out,"TPFL[%i]=%f\n",i,total_prob_from_i_to_i);
-	  //	  probfromlocus[i]<-PREVprobfromlocus[i]*total_prob_from_i_to_i;
-	} // end for every haplotype
-      
+          corrected_chunk_count[i]=corrected_chunk_count[i]+contribution;
+          if (Par->unlinked_ind==0 && lambda[locus]>=0) expected_chunk_length[i]=expected_chunk_length[i]+100*(pos[locus+1]-pos[locus])*delta*lambda[locus]*(constant_from_i_to_i*total_prob_from_i_to_i_local+constant_exclude_i*(total_prob_to_i_exclude_i_local+total_prob_from_i_exclude_i_local)+constant_exclude_i_both_sides*total_prob_from_any_to_any_exclude_i_local);  // multiply by 100 to get cM
+          expected_chunk_length_sum=expected_chunk_length_sum+constant_from_i_to_i*total_prob_from_i_to_i_local+constant_exclude_i*(total_prob_to_i_exclude_i_local+total_prob_from_i_exclude_i_local)+constant_exclude_i_both_sides*total_prob_from_any_to_any_exclude_i_local;
+
+          // for estimating new mutation rates:
+          double expDiff = exp(Alphamat[i][locus]+BetavecCURRENT[i]-Alphasum);
+          expected_differences[i]=expected_differences[i]+expDiff*(newh[locus] != existing_h[i][locus]);
+          BetavecPREV[i] = BetavecCURRENT[i];
+
+          double expCopy = exp(BetavecCURRENT[i]+Alphamat[i][locus]-Alphasum);
+          if (finalrun) {
+#ifdef _OPENMP
+#pragma omp atomic
+#endif
+            exp_copy_pop[pop_vec[i]]=exp_copy_pop[pop_vec[i]]+expCopy;
+          }
+
+          sum_prob=sum_prob+total_prob_from_i_to_i_local+total_prob_to_i_exclude_i_local+total_prob_from_i_exclude_i_local;
+
+          // for calculating the total probability of a recombination between locus and i
+          //fprintf(Par->out,"TPFL[%i]=%f\n",i,total_prob_from_i_to_i);
+          //      probfromlocus[i]<-PREVprobfromlocus[i]*total_prob_from_i_to_i;
+        } // end for every haplotype
+
       if (finalrun) printCopyProbs(exp_copy_pop,ind_val,pos[locus],Outfiles,Par);
 
       expected_transition_prob[locus]=total_prob;
@@ -282,31 +466,31 @@ void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,
       if (locus > 0) Betasum = log(Betasumnew) - large_num;
 
       if ((total_regional_chunk_count+rounding_val) >= Par->region_size)
-	{// a new region
-	  for (i = 0; i < *p_Nhaps; i++)
-	    {
-	      //fprintf(Par->out,"%d %d %lf %lf\n",i,pop_vec[i],regional_chunk_count[i],regional_chunk_count_sum[pop_vec[i]]);
-	      regional_chunk_count_sum[pop_vec[i]]=regional_chunk_count_sum[pop_vec[i]]+regional_chunk_count[i];
-	      regional_chunk_count[i]=0.0;
-	    }
-	  for (i = 0; i < ndonorpops; i++)
-	    {
-	      regional_chunk_count_sum_final[i]=regional_chunk_count_sum_final[i]+regional_chunk_count_sum[i];
-	      regional_chunk_count_sum_squared_final[i]=regional_chunk_count_sum_squared_final[i]+pow(regional_chunk_count_sum[i],2.0);
-	      regional_chunk_count_sum[i]=0.0;
-	    }
-	  total_regional_chunk_count=0.0;
-	  *num_regions=*num_regions+1;
-	} // end  if end of a region
+        {// a new region
+          for (i = 0; i < *p_Nhaps; i++)
+            {
+              //fprintf(Par->out,"%d %d %lf %lf\n",i,pop_vec[i],regional_chunk_count[i],regional_chunk_count_sum[pop_vec[i]]);
+              regional_chunk_count_sum[pop_vec[i]]=regional_chunk_count_sum[pop_vec[i]]+regional_chunk_count[i];
+              regional_chunk_count[i]=0.0;
+            }
+          for (i = 0; i < ndonorpops; i++)
+            {
+              regional_chunk_count_sum_final[i]=regional_chunk_count_sum_final[i]+regional_chunk_count_sum[i];
+              regional_chunk_count_sum_squared_final[i]=regional_chunk_count_sum_squared_final[i]+pow(regional_chunk_count_sum[i],2.0);
+              regional_chunk_count_sum[i]=0.0;
+            }
+          total_regional_chunk_count=0.0;
+          *num_regions=*num_regions+1;
+        } // end  if end of a region
 
       total_ind_sum=0.0;
       for (i = 0; i < ndonorpops; i++)
-	total_ind_sum=total_ind_sum+ind_snp_sum_vec[i];
+        total_ind_sum=total_ind_sum+ind_snp_sum_vec[i];
       for (i = 0; i < ndonorpops; i++)
-	{
-	  snp_info_measure[i]=snp_info_measure[i]+pow((ind_snp_sum_vec[i]/total_ind_sum),2.0);
-	  ind_snp_sum_vec[i]=0.0;
-	}
+        {
+          snp_info_measure[i]=snp_info_measure[i]+pow((ind_snp_sum_vec[i]/total_ind_sum),2.0);
+          ind_snp_sum_vec[i]=0.0;
+        }
     } // end loop over loci
 
   // print the total recombination rates
@@ -330,23 +514,15 @@ void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,
     if(*N_e_new<MIN_NE) *N_e_new=MIN_NE;
   }
   if (Par->unlinked_ind==1) *N_e_new = 0.0;
-  
+
   /* CALCULATE SOMETHING ANALAGOUS TO EXPECTED NUMBER OF TIMES EACH HAP i IS VISITED, CONDITIONAL ON THE OBSERVED DATA (I.E  (27) AND PARAGRAPH UNDER (38) IN RABINER 1989, Proceedings of the IEEE 77(2):257-286), BUT -- AS WE'RE ONLY COUNTING CHUNKS -- SUBTRACT OUT TIMES YOU DO NOT SWITCH */
   for (i=0; i < *p_Nhaps; i++) corrected_chunk_count[i]=corrected_chunk_count[i]+copy_prob_newSTART[i];
-
-   free(exp_copy_pop);
-   free(BetavecPREV);
-   free(BetavecCURRENT);
-
-   free(ind_snp_sum_vec);
-   free(expected_transition_prob);
-   free(regional_chunk_count);
-   free(regional_chunk_count_sum);
 
 }
 
 ///////////////////////////////////////////////
-double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, int *p_Nloci, int *p_Nhaps, int *p_nchr, double p_rhobar, double * MutProb_vec, int * allelic_type_count_vec, double * lambda, double * pos, double * copy_prob, double * copy_probSTART, int * pop_vec, int * cond_mat_haplotypes,int ndonorpops, int run_num, int ind_val, struct files_t *Outfiles, struct param_t *Par)
+///////////////////////////////////////////////
+double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, int *p_Nloci, int *p_Nhaps, int *p_nchr, double p_rhobar, double * MutProb_vec, int * allelic_type_count_vec, double * lambda, double * pos, double * copy_prob, double * copy_probSTART, int * pop_vec, int * cond_mat_haplotypes,int ndonorpops, int run_num, int ind_val, struct files_t *Outfiles, struct param_t *Par, struct sampler_workspace *workspace)
 {
 
 
@@ -355,30 +531,38 @@ double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, in
   double prob, total_prob;
   double total_prob_from_i_to_i,total_prob_to_i_exclude_i,total_prob_from_i_exclude_i,total_prob_from_any_to_any_exclude_i;
   int num_regions;
-  double * TransProb = malloc( ((*p_Nloci)-1) * sizeof(double));
+
+  if (!workspace) {
+    fprintf(Par->out,"Sampler::sampler error: workspace unavailable\n");
+    stop_on_error(1,Par->errormode,Par->err);
+    return copy_prob_new_mat;
+  }
+  if (sampler_workspace_reserve(workspace,*p_Nhaps,*p_Nloci,ndonorpops) != 0) {
+    fprintf(Par->out,"Sampler::sampler error: failed to allocate workspace\n");
+    stop_on_error(1,Par->errormode,Par->err);
+    return copy_prob_new_mat;
+  }
+
+  double * TransProb = workspace->TransProb;
   double N_e_new;
-  int * sample_state = malloc(*p_Nloci * sizeof(int));
+  int * sample_state = workspace->sample_state;
              //correction to PAC-A rho_est
   double random_unif, random_unifSWITCH;
   double no_switch_prob;
   double large_num;
-  double ** Alphamat = malloc(*p_Nhaps * sizeof(double *));
-  double * copy_prob_new = malloc(*p_Nhaps * sizeof(double));
-  double * copy_prob_newSTART = malloc(*p_Nhaps * sizeof(double));
-  double * Alphasumvec = malloc(*p_Nloci * sizeof(double));
-  double * corrected_chunk_count = malloc(*p_Nhaps * sizeof(double));
-  double * expected_chunk_length = malloc(*p_Nhaps * sizeof(double));
-  double * expected_differences = malloc(*p_Nhaps * sizeof(double));
-  double * regional_chunk_count_sum_final = malloc(ndonorpops * sizeof(double));
-  double * regional_chunk_count_sum_squared_final = malloc(ndonorpops * sizeof(double));
-  double * snp_info_measure=malloc(ndonorpops * sizeof(double));
+  double ** Alphamat = workspace->Alphamat;
+  double * copy_prob_new = workspace->copy_prob_new;
+  double * copy_prob_newSTART = workspace->copy_prob_newSTART;
+  double * Alphasumvec = workspace->Alphasumvec;
+  double * corrected_chunk_count = workspace->corrected_chunk_count;
+  double * expected_chunk_length = workspace->expected_chunk_length;
+  double * expected_differences = workspace->expected_differences;
+  double * regional_chunk_count_sum_final = workspace->regional_chunk_count_sum_final;
+  double * regional_chunk_count_sum_squared_final = workspace->regional_chunk_count_sum_squared_final;
+  double * snp_info_measure=workspace->snp_info_measure;
 
   if(Par->vverbose) fprintf(Par->out,"        sampler: initializing\n");
 
-  for(i=0 ; i< *p_Nhaps ; i++)
-    {
-      Alphamat[i] = malloc(*p_Nloci * sizeof(double));
-    }
   for (i=0; i < ndonorpops; i++)
     {
       regional_chunk_count_sum_final[i] = 0.0;
@@ -387,7 +571,7 @@ double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, in
     }
 
   if(Par->vverbose) fprintf(Par->out,"        sampler: constructing theta\n");
-				// Theta as given in Li and Stephens
+                                // Theta as given in Li and Stephens
   double Theta=thetaLiStephens(MutProb_vec,p_nchr,p_Nhaps);
   if(Par->vverbose) fprintf(Par->out,"(Using theta=%f)\n",Theta);
     // TransProb[i] is probability of copying mechanism "jumping" between
@@ -405,10 +589,10 @@ double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, in
   if(Par->vverbose) fprintf(Par->out,"        sampler: backwards algorithm\n");
   int finalrun= (run_num == (Par->EMruns-1));
   if(run_num <= (Par->EMruns-1)){
-    backwardAlgorithm(finalrun,ndonorpops,ind_val,Alphasum,p_rhobar,&N_e_new,newh,existing_h,Alphamat,lambda,delta,MutProb_vec,p_Nhaps,p_Nloci,copy_prob,copy_prob_new,copy_prob_newSTART, corrected_chunk_count, expected_chunk_length, expected_differences,regional_chunk_count_sum_final,regional_chunk_count_sum_squared_final, &num_regions, copy_probSTART, TransProb, pop_vec,pos,snp_info_measure,Outfiles,Par);
+    backwardAlgorithm(finalrun,ndonorpops,ind_val,Alphasum,p_rhobar,&N_e_new,newh,existing_h,Alphamat,lambda,delta,MutProb_vec,p_Nhaps,p_Nloci,copy_prob,copy_prob_new,copy_prob_newSTART, corrected_chunk_count, expected_chunk_length, expected_differences,regional_chunk_count_sum_final,regional_chunk_count_sum_squared_final, &num_regions, copy_probSTART, TransProb, pop_vec,pos,snp_info_measure,Outfiles,Par,workspace);
   }
 
-  //////////////////////////////// 
+  ////////////////////////////////
       /* print-out samples if we've done enough iterations: */
    if (finalrun)
      {
@@ -417,100 +601,100 @@ double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, in
        N_e_new = p_rhobar;
 
        for (i=0; i < *p_Nhaps; i++)
-	 {
-	   copy_prob_new[i] = copy_prob[i];
-	   copy_prob_newSTART[i] = copy_probSTART[i];
-	 }
+         {
+           copy_prob_new[i] = copy_prob[i];
+           copy_prob_newSTART[i] = copy_probSTART[i];
+         }
 
            /* calculate Alphasums (for efficient sampling): */
        for (locus=0; locus < *p_Nloci; locus++)
-	 {
-	   Alphasumvec[locus] = 0.0;
-	   large_num = Alphamat[0][locus];
-	   for (i = 1; i < *p_Nhaps; i++)
-	     {
-	       if (Alphamat[i][locus] > large_num)
-		 large_num = Alphamat[i][locus];
-	     }
-	   large_num = -1.0*large_num;
-	   for (i = 0; i < *p_Nhaps; i++)
-	     Alphasumvec[locus] = Alphasumvec[locus] + exp(Alphamat[i][locus]+large_num);
-	   Alphasumvec[locus] = log(Alphasumvec[locus]) - large_num;
-	 }
+         {
+           Alphasumvec[locus] = 0.0;
+           large_num = Alphamat[0][locus];
+           for (i = 1; i < *p_Nhaps; i++)
+             {
+               if (Alphamat[i][locus] > large_num)
+                 large_num = Alphamat[i][locus];
+             }
+           large_num = -1.0*large_num;
+           for (i = 0; i < *p_Nhaps; i++)
+             Alphasumvec[locus] = Alphasumvec[locus] + exp(Alphamat[i][locus]+large_num);
+           Alphasumvec[locus] = log(Alphasumvec[locus]) - large_num;
+         }
 
               /* SAMPLING ALGORITHM: (from Falush, Stephens, & Pritchard (2003) Genetics 164:1567-1587) */
        for (j = 0; j < Par->samplesTOT; j++)
-	 {
-	   //fprintf(Par->out,"sample %d\n",j);
-	      /* sample last position: */
-	   total_prob = 0.0;
-	   large_num = Alphamat[0][(*p_Nloci-1)];
-	   for (i = 1; i < *p_Nhaps; i++)
-	     {
-	       if (Alphamat[i][(*p_Nloci-1)] > large_num)
-		 large_num = Alphamat[i][(*p_Nloci-1)];
-	     }
-	   large_num = -1.0*large_num;
-	   random_unif = (double) rand()/RAND_MAX;
-	   total_prob = Alphasumvec[(*p_Nloci-1)];
-	   prob = 0.0;
-	   for (i = 0; i < *p_Nhaps; i++)
-	     {
-	       prob = prob + exp(Alphamat[i][(*p_Nloci-1)]+large_num);
-	       if (random_unif <= exp(log(prob)-large_num-total_prob))
-		 {
-		   sample_state[(*p_Nloci-1)] = i;
-		   break;
-		 }
-	     }
+         {
+           //fprintf(Par->out,"sample %d\n",j);
+              /* sample last position: */
+           total_prob = 0.0;
+           large_num = Alphamat[0][(*p_Nloci-1)];
+           for (i = 1; i < *p_Nhaps; i++)
+             {
+               if (Alphamat[i][(*p_Nloci-1)] > large_num)
+                 large_num = Alphamat[i][(*p_Nloci-1)];
+             }
+           large_num = -1.0*large_num;
+           random_unif = (double) rand()/RAND_MAX;
+           total_prob = Alphasumvec[(*p_Nloci-1)];
+           prob = 0.0;
+           for (i = 0; i < *p_Nhaps; i++)
+             {
+               prob = prob + exp(Alphamat[i][(*p_Nloci-1)]+large_num);
+               if (random_unif <= exp(log(prob)-large_num-total_prob))
+                 {
+                   sample_state[(*p_Nloci-1)] = i;
+                   break;
+                 }
+             }
 
               /* sample remaining positions: */
-	   for (locus = (*p_Nloci-2); locus >= 0; locus--)
-	     {
-	        // first sample prob you switch and see if you need to
+           for (locus = (*p_Nloci-2); locus >= 0; locus--)
+             {
+                // first sample prob you switch and see if you need to
                    // if you do need to switch, you need to go through the below loop to figure out where to switch to
                large_num = -1.0 * Alphasumvec[locus];
-	       total_prob = log(exp(Alphasumvec[locus]+large_num)*TransProb[locus]*copy_prob[sample_state[(locus+1)]] + exp(Alphamat[sample_state[(locus+1)]][locus]+large_num)*(1.0-TransProb[locus]))-large_num;
-	       no_switch_prob = exp(log(exp(Alphamat[sample_state[(locus+1)]][locus]+large_num)*(1.0-TransProb[locus])) - large_num - total_prob);
+               total_prob = log(exp(Alphasumvec[locus]+large_num)*TransProb[locus]*copy_prob[sample_state[(locus+1)]] + exp(Alphamat[sample_state[(locus+1)]][locus]+large_num)*(1.0-TransProb[locus]))-large_num;
+               no_switch_prob = exp(log(exp(Alphamat[sample_state[(locus+1)]][locus]+large_num)*(1.0-TransProb[locus])) - large_num - total_prob);
                random_unifSWITCH = (double) rand()/RAND_MAX;
-	       if (random_unifSWITCH <= no_switch_prob) sample_state[locus] = sample_state[(locus+1)];
+               if (random_unifSWITCH <= no_switch_prob) sample_state[locus] = sample_state[(locus+1)];
 
-	       //if (j ==0 && locus > 9500) fprintf(Par->out,"%d %d %lf %lf %lf %lf %lf\n",locus,sample_state[(locus+1)],no_switch_prob,Alphamat[sample_state[(locus+1)]][locus],large_num,total_prob,1.0-TransProb[locus]);
+               //if (j ==0 && locus > 9500) fprintf(Par->out,"%d %d %lf %lf %lf %lf %lf\n",locus,sample_state[(locus+1)],no_switch_prob,Alphamat[sample_state[(locus+1)]][locus],large_num,total_prob,1.0-TransProb[locus]);
                if (random_unifSWITCH > no_switch_prob)
-		 {
-		   total_prob = 0.0;
-		   large_num = Alphamat[0][locus];
-		   for (i = 1; i < *p_Nhaps; i++)
-		     {
-		       if (Alphamat[i][locus] > large_num)
-			 large_num = Alphamat[i][locus];
-		     }
-		   large_num = -1.0*large_num;
+                 {
+                   total_prob = 0.0;
+                   large_num = Alphamat[0][locus];
+                   for (i = 1; i < *p_Nhaps; i++)
+                     {
+                       if (Alphamat[i][locus] > large_num)
+                         large_num = Alphamat[i][locus];
+                     }
+                   large_num = -1.0*large_num;
 
-		   random_unif = (double) rand()/RAND_MAX;
-		   total_prob = log(exp(Alphasumvec[locus]+large_num)*TransProb[locus]*copy_prob[sample_state[(locus+1)]]) - large_num;
-		   prob = 0.0;
-		   for (i = 0; i < *p_Nhaps; i++)
-		     {
-		       prob = prob + exp(Alphamat[i][locus]+large_num)*TransProb[locus]*copy_prob[sample_state[(locus+1)]];
-		       if (random_unif <= exp(log(prob)-large_num-total_prob))
-			 {
-			   sample_state[locus] = i;
-			   break;
-			 }
-		     }
-		 }
-	     }
+                   random_unif = (double) rand()/RAND_MAX;
+                   total_prob = log(exp(Alphasumvec[locus]+large_num)*TransProb[locus]*copy_prob[sample_state[(locus+1)]]) - large_num;
+                   prob = 0.0;
+                   for (i = 0; i < *p_Nhaps; i++)
+                     {
+                       prob = prob + exp(Alphamat[i][locus]+large_num)*TransProb[locus]*copy_prob[sample_state[(locus+1)]];
+                       if (random_unif <= exp(log(prob)-large_num-total_prob))
+                         {
+                           sample_state[locus] = i;
+                           break;
+                         }
+                     }
+                 }
+             }
 
-	   if(Outfiles->usingFile[0]) {
-	     gzprintf(*Outfiles->fout1,"%d",j+1);
-	     for (i = 0; i < *p_Nloci; i++)
-	       {
-		 gzprintf(*Outfiles->fout1," %d",cond_mat_haplotypes[sample_state[i]]+1);
-	       }
-	     gzprintf(*Outfiles->fout1,"\n");
-	   }
-	 }
+           if(Outfiles->usingFile[0]) {
+             gzprintf(*Outfiles->fout1,"%d",j+1);
+             for (i = 0; i < *p_Nloci; i++)
+               {
+                 gzprintf(*Outfiles->fout1," %d",cond_mat_haplotypes[sample_state[i]]+1);
+               }
+             gzprintf(*Outfiles->fout1,"\n");
+           }
+         }
      }
    if(Par->vverbose) fprintf(Par->out,"        sampler: organising memory.\n");
 
@@ -533,27 +717,12 @@ double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, in
    copy_prob_new_mat[0][(*p_Nhaps)] = N_e_new;
    copy_prob_new_mat[1][(*p_Nhaps)] = num_regions;
 
-   if(Par->vverbose) fprintf(Par->out,"        sampler: freeing memory.\n");
-   for (i=0; i < *p_Nhaps; i++)
-     {
-       free(Alphamat[i]);
-     }
-   free(Alphamat);
-   free(TransProb);
-   free(sample_state);
-   free(Alphasumvec);
-   free(copy_prob_new);
-   free(copy_prob_newSTART);
-   free(corrected_chunk_count);
-   free(expected_chunk_length);
-   free(expected_differences);
-   free(regional_chunk_count_sum_final);
-   free(regional_chunk_count_sum_squared_final);
-   free(snp_info_measure);
+   if(Par->vverbose) fprintf(Par->out,"        sampler: completed.\n");
 
    return(copy_prob_new_mat);
 }
 
+///////////////////////////////////////
 ///////////////////////////////////////
 ///////////////////////////////////////
 // Log likelihood
@@ -589,6 +758,8 @@ int loglik(struct copyvec_t *Copyvec, struct donor_t *Donors, struct data_t *Dat
   double ** back_prob;// Allocated in sampler // = malloc(8 * sizeof(double *));
   double ** copy_prob_pop = malloc(2 * sizeof(double *));
   int * ndonorhaps_vec=malloc((ndonorpops)*sizeof(int));
+  struct sampler_workspace workspace;
+  sampler_workspace_init(&workspace);
 
   //  for (i=0; i < 8; i++)
   //    back_prob[i] = malloc((Data->condhaps+1) * sizeof(double));
@@ -721,13 +892,13 @@ int loglik(struct copyvec_t *Copyvec, struct donor_t *Donors, struct data_t *Dat
 	      for (i=0; i < 8; i++)
 		back_prob[i] = malloc((nhaps+1) * sizeof(double));
 
-	      back_prob = sampler(back_prob,
-				  Data->ind_chromosomes[h], 
-				  Data->cond_chromosomes, 
-				  &Data->nsnps,
-				  &nhaps, 
-				  &nhapseff,
-				  N_e, MutProb_vec_new, allelic_type_count_vec, Copyvec->recom_map, Data->positions, copy_prob_new, copy_prob_newSTART, copy_pop_vec, Data->current_donor_haps, Donors->ndonorpops, r, m, Outfiles,Par);
+              back_prob = sampler(back_prob,
+                                  Data->ind_chromosomes[h],
+                                  Data->cond_chromosomes,
+                                  &Data->nsnps,
+                                  &nhaps,
+                                  &nhapseff,
+                                  N_e, MutProb_vec_new, allelic_type_count_vec, Copyvec->recom_map, Data->positions, copy_prob_new, copy_prob_newSTART, copy_pop_vec, Data->current_donor_haps, Donors->ndonorpops, r, m, Outfiles,Par,&workspace);
 
     
 	      N_e_new=N_e_new+back_prob[0][nhaps];
@@ -870,6 +1041,7 @@ int loglik(struct copyvec_t *Copyvec, struct donor_t *Donors, struct data_t *Dat
   free(total_region_counts);
   free(total_squared_region_counts);
   free(snp_info_measure_final);
+  sampler_workspace_free(&workspace);
 
   return(1);
 }

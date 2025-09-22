@@ -6,6 +6,9 @@
 
 #include <iostream>
 #include <iomanip>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using namespace std;
 namespace fines
@@ -1625,14 +1628,17 @@ State::~State()
 
 void State::addCoincidence(vector< vector<double> > *vecin)
 {
-	for(int c1=0;c1<getP();c1++) {
-	  std::vector<int> ilist=getIndInPop(c1);
-	  for(unsigned int c2=0;c2<ilist.size();c2++) {
-	  for(unsigned int c3=c2;c3<ilist.size();c3++) {
-		vecin->at(ilist[c2])[ilist[c3]]++;
-		if(c3!=c2) vecin->at(ilist[c3])[ilist[c2]]++;
-	  }}
-	}
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic) if(getP()>1)
+#endif
+        for(int c1=0;c1<getP();c1++) {
+          std::vector<int> ilist=getIndInPop(c1);
+          for(unsigned int c2=0;c2<ilist.size();c2++) {
+          for(unsigned int c3=c2;c3<ilist.size();c3++) {
+                vecin->at(ilist[c2])[ilist[c3]]++;
+                if(c3!=c2) vecin->at(ilist[c3])[ilist[c2]]++;
+          }}
+        }
 }
 
 double State::getDistanceSq(vector< vector<double> > *meanX)
