@@ -360,7 +360,7 @@ public:
     }
     
     void moveInd(int i,int popto);///<Moves individual i to population popto
-    std::vector<int> getIndInPop(int i);///< Gets all the individuals in a population
+    const std::vector<int> & getIndInPop(int i) const;///< Gets all the individuals in a population
     void setIndInPop(std::vector<int> v,int i);///< Assigns a vector of individuals to a population
 
 // ***** Functions for accessing data in the count matrix
@@ -392,10 +392,10 @@ public:
     double sumlogLgammax(int i, int pop);///<returns the sum of the log gammas
     double sumlogLgammay(int pop, int i);///<returns the sum of the log gammas
     inline double sumXa(int a) {
-	std::vector<int> ilist=getIndInPop(a);
-	double sXa=0.0;
-	for(unsigned int i=0;i<ilist.size();i++) sXa+=sumXall(ilist[i]);
-	return(sXa);
+        const std::vector<int> & ilist=getIndInPop(a);
+        double sXa=0.0;
+        for(unsigned int i=0;i<ilist.size();i++) sXa+=sumXall(ilist[i]);
+        return(sXa);
     }///<Sum of the copies to a population a
     inline double sumXall(int i) {
       return(data->rowsum(i,true));
