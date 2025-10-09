@@ -462,7 +462,16 @@ void populateDonors(struct donor_t *Donors,struct ids_t *Ids,struct ids_t *Ids2,
 	}
       }
     }
-    Par->end_val=Par->start_val+Donors->nrecippops;
+    if(Par->end_val==0) {
+      Par->end_val=Donors->nrecipinds;
+    } else if(Par->end_val>Donors->nrecipinds) {
+      if(Par->verbose) {
+        fprintf(Par->out,
+                "Requested recipient index %d exceeds the %d recipients provided via -Rg; trimming to available range.\n",
+                Par->end_val, Donors->nrecipinds);
+      }
+      Par->end_val=Donors->nrecipinds;
+    }
   }
   
   if(Par->vverbose) fprintf(Par->out,"populateDonors: Assigned  %i donor haplotype(s)\n",Donors->ndonorhaps);

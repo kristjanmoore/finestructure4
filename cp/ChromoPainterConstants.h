@@ -32,6 +32,7 @@ extern "C" {
        -e <nloci> extract out a random block of data to run EM parameter estimation on, of length nloci.\n\
        -l <start> <end> process only loci in the range [start end), treating the rest of the data as if it did not exist. (Note that <start> begins at 0, so <end> should be the number of loci or less (zero to keep everything from start locus)\n\
        -S <seed> Set the RNG seed. Currently effects: a) the random choice of block being used by -e. If you set the same seed, you will get the same block! b) samples from the algorithm (-s option)\n\
+       --threads <num>  Limit OpenMP threads to <num> (default: use all available when supported).\n\
        -Rg <geno.filein> Recipient genotype file, structured as in -g. If provided, this adds a recipient population consisting of all individuals in this file. If in all-vs-all mode (-a) ONLY INDIVIDUALS IN THIS FILE ARE RECIPIENTS and ALL INDIVIDUALS IN THE ORIGINAL GENOTYPE FILE are DONORS (so no longer all-vs-all). If in donor mode, the DONORS and RECIPIENTS in the original genotype file are respected, and these are added to the end. You do not need to specify any recipients in the donor file, this file counts as a single recipient population.\n\
        -Rt <name file> Recipient id file, structured as in -t. Only use if -Rg is given; recipients will be named (and appropriately omitted, if the inclusion column is zero) from this file. If omitted, recipients are called IND1-N.\n\
 ";

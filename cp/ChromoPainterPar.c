@@ -46,6 +46,8 @@ struct param_t *DefaultParam() {
 
   Par->printnorecprobs=0; // whether we print the probability of no recombination
 
+  Par->num_threads=0;
+
   Par->EMruns=0;
   Par->samplesTOT=10;
 

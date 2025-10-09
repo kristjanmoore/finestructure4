@@ -22,6 +22,36 @@ extern "C" {
 #include "ChromoPainterError.h"
 #include "ChromoPainterRecmap.h"
 
+struct sampler_workspace {
+  int allocated_nhaps;
+  int allocated_nloci;
+  int allocated_ndonorpops;
+  double **Alphamat;
+  double *Alphamat_data;
+  double *TransProb;
+  int *sample_state;
+  double *copy_prob_new;
+  double *copy_prob_newSTART;
+  double *Alphasumvec;
+  double *corrected_chunk_count;
+  double *expected_chunk_length;
+  double *expected_differences;
+  double *regional_chunk_count_sum_final;
+  double *regional_chunk_count_sum_squared_final;
+  double *snp_info_measure;
+  double *exp_copy_pop;
+  double *BetavecPREV;
+  double *BetavecCURRENT;
+  double *expected_transition_prob;
+  double *ind_snp_sum_vec;
+  double *regional_chunk_count;
+  double *regional_chunk_count_sum;
+};
+
+void sampler_workspace_init(struct sampler_workspace *workspace);
+void sampler_workspace_free(struct sampler_workspace *workspace);
+int sampler_workspace_reserve(struct sampler_workspace *workspace, int nhaps, int nloci, int ndonorpops);
+
   /*  struct fb_t {
     int * newh;
     int ** existing_h;
@@ -48,10 +78,10 @@ extern "C" {
 
   double forwardAlgorithm(int * newh, int ** existing_h, double ** Alphamat, double * MutProb_vec, int *p_Nhaps,int *p_Nloci,double * copy_prob, double * copy_probSTART, double * TransProb, struct param_t *Par);  // Perform the forward algorithm inference
 
-  void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,double p_rhobar, double * N_e_new,int * newh, int ** existing_h, double ** Alphamat, double * lambda, double delta,double * MutProb_vec, int *p_Nhaps,int *p_Nloci,double * copy_prob,double * copy_prob_new,double * copy_prob_newSTART, double *corrected_chunk_count, double *expected_chunk_length, double * expected_differences,double *regional_chunk_count_sum_final,double *regional_chunk_count_sum_squared_final, int *num_regions, double * copy_probSTART, double * TransProb,int * pop_vec,double *pos, double * snp_info_measure, struct files_t *Outfiles, struct param_t *Par);///Perform the backward algorithm, including printing some stuff
+  void  backwardAlgorithm(int finalrun,int ndonorpops,int ind_val,double Alphasum,double p_rhobar, double * N_e_new,int * newh, int ** existing_h, double ** Alphamat, double * lambda, double delta,double * MutProb_vec, int *p_Nhaps,int *p_Nloci,double * copy_prob,double * copy_prob_new,double * copy_prob_newSTART, double *corrected_chunk_count, double *expected_chunk_length, double * expected_differences,double *regional_chunk_count_sum_final,double *regional_chunk_count_sum_squared_final, int *num_regions, double * copy_probSTART, double * TransProb,int * pop_vec,double *pos, double * snp_info_measure, struct files_t *Outfiles, struct param_t *Par, struct sampler_workspace *workspace);///Perform the backward algorithm, including printing some stuff
 
   /// Additional things
-  double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, int *p_Nloci, int *p_Nhaps, int *p_nchr,  double p_rhobar, double * MutProb_vec, int * allelic_type_count_vec, double * lambda, double * pos, double * copy_prob, double * copy_probSTART, int * pop_vec,int * cond_mat_haplotypes, int ndonorpops, int run_num, int ind_val, struct files_t *Outfiles,struct param_t *Par); // compute the likilihood in its entirity
+  double ** sampler(double ** copy_prob_new_mat, int * newh, int ** existing_h, int *p_Nloci, int *p_Nhaps, int *p_nchr,  double p_rhobar, double * MutProb_vec, int * allelic_type_count_vec, double * lambda, double * pos, double * copy_prob, double * copy_probSTART, int * pop_vec,int * cond_mat_haplotypes, int ndonorpops, int run_num, int ind_val, struct files_t *Outfiles,struct param_t *Par, struct sampler_workspace *workspace); // compute the likilihood in its entirity
 
   int loglik(struct copyvec_t *Copyvec, struct donor_t *Donors, struct data_t *Data, struct ids_t *Ids,struct infiles_t *Infiles, struct files_t *Outfiles, struct param_t * Par);
   //  int loglik(int nhaps_startpop, int *p_nloci, int p_nhaps, double N_e_start, double * recom_map, double * MutProb_vec, double * copy_prob, double * copy_probSTART, int * pop_vec, char *filename, struct files_t *Outfiles, struct param_t * Par); // do em,  and everything else too

@@ -116,6 +116,17 @@ and it will do everything with default settings that should work. BUT IF YOU HAV
 
 The examples show you how to do this!
 
+### Painting a separate recipient panel with `-Rg`
+
+ChromoPainter can accept a second genotype file that contains additional recipients via the `-Rg` switch. In this mode the haplotypes from `-g` remain donors, while every included individual in the `-Rg` file is painted as a recipient (optionally named with `-Rt`). A typical linked-mode run looks like:
+
+```sh
+./ChromoPainter -g donors.phase -t donors.ids -r donors.recmap -a 0 0 \
+                -Rg recipients.phase -Rt recipients.ids -o paint_recipients
+```
+
+Recipient indices follow the order they appear in the `-Rg` file after filtering by the `-Rt` inclusion column, and they remain 1-based to match ChromoPainter's usual `-a` semantics. You can parallelise this workload by copying a subset of recipients at a time using the existing `-a` window: for example `-a 5 5` paints only the fifth `-Rg` recipient, and `-a 5 10` paints the fifth through tenth recipients in that file. This selection now works even when `-Rg` is supplied, enabling embarrassingly parallel ChromoPainter batches over the recipient panel.
+
 [www.paintmychromosomes.com](www.paintmychromosomes.com) is the place to start for help.  Visit the FAQ page for standard issues.
 
 fs4 (finestructure) is written by Daniel Lawson (dan.lawson@bristol.ac.uk) COPYRIGHT University of Bristol 2022.

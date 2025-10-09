@@ -6,6 +6,9 @@
 
 #include <iostream>
 #include <iomanip>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using namespace std;
 namespace fines
@@ -526,11 +529,11 @@ void State::merge(int a,int b)
   if(a==b) {cerr<<"Error in state:merge - merging identical populations!"<<endl;throw(string("Merging identical populations!"));}
 	int keep=min(a,b);
 	int lose=max(a,b);
-	vector<int> tmp=getIndInPop(keep);
-	if(tmp.size()>0) mergepreva=tmp[0];
-	tmp=getIndInPop(lose);
-	if(tmp.size()>0) mergeprevb=tmp[0];
-	mergenewab=mergepreva; // this population is kept
+        const vector<int> & keeplist=getIndInPop(keep);
+        if(keeplist.size()>0) mergepreva=keeplist[0];
+        const vector<int> & loselist=getIndInPop(lose);
+        if(loselist.size()>0) mergeprevb=loselist[0];
+        mergenewab=mergepreva; // this population is kept
 
 /*      cout<<"Merging Pop "<<ind[mergepreva]<<":";
        vector<int> indina=getIndInPop(ind[mergepreva]);
@@ -794,12 +797,12 @@ void State::splitSAMSgreedy(int a,int cmax, State * relstate)
  	copyState(&beststate);
 }
 
-vector <int> State::getIndInPop(int pop)
+const vector<int> & State::getIndInPop(int pop) const
 {
-	if(pop<0 || pop>=(int)indinp.size()) throw(string("Error in getindinp: invalid index!"));
+        if(pop<0 || pop>=(int)indinp.size()) throw(string("Error in getindinp: invalid index!"));
 //cout<<"pop="<<pop<<" indinsize="<<indinp.size()<<endl;
 //cout<<"indinp[pop]="<<indinp[pop].size()<<endl;
-	return(indinp[pop]);
+        return(indinp[pop]);
 }
 
 void State::setIndInPop(std::vector<int> v,int i)
@@ -818,26 +821,26 @@ void State::setIndInPop(std::vector<int> v,int i)
 
 double State::sumX(int i, int pop,bool cf)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) s+=X(i,jlist[j],cf);
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) s+=X(i,jlist[j],cf);
+        return(s);
 }
 
 double State::sumY(int pop, int i,bool cf)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) s+=X(jlist[j],i,cf);
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) s+=X(jlist[j],i,cf);
+        return(s);
 }
 
 double State::calcSumXab(int a, int b,bool cf)
 {
-	double s=0;
-	vector<int> ilist=getIndInPop(a);
-	for(unsigned int i=0;i<ilist.size();i++) s+=sumX(ilist[i],b,cf);
-	return(s);
+        double s=0;
+        const vector<int> & ilist=getIndInPop(a);
+        for(unsigned int i=0;i<ilist.size();i++) s+=sumX(ilist[i],b,cf);
+        return(s);
 }
 
 double State::sumXab(int a, int b,bool cf)
@@ -851,10 +854,10 @@ double State::sumXab(int a, int b,bool cf)
 
   double State::calcSumRefXak(int a, int k,bool cf)
 {
-	double s=0;
-	vector<int> ilist=getIndInPop(a);
-	for(unsigned int i=0;i<ilist.size();i++) s+=refX(ilist[i],k,cf);
-	return(s);
+        double s=0;
+        const vector<int> & ilist=getIndInPop(a);
+        for(unsigned int i=0;i<ilist.size();i++) s+=refX(ilist[i],k,cf);
+        return(s);
 }
 
 double State::sumRefXak(int a, int k,bool cf)
@@ -893,50 +896,50 @@ double State::sumRefXa(int a, bool cf)
 
 double State::sumLx(int i, int pop)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) s+=L(i,jlist[j]);
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) s+=L(i,jlist[j]);
+        return(s);
 }
 
 double State::sumLy(int pop, int i)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) s+=L(jlist[j],i);
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) s+=L(jlist[j],i);
+        return(s);
 }
 
 double State::sumlogLpix(int i, int pop)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) s+=logLpi(i,jlist[j]);
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) s+=logLpi(i,jlist[j]);
+        return(s);
 }
 
 double State::sumlogLpiy(int pop, int i)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) s+=logLpi(jlist[j],i);
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) s+=logLpi(jlist[j],i);
+        return(s);
 }
 
 double State::sumlogLgammax(int i, int pop)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) if(data->get(i,jlist[j])!=0) s+=mylgamma(data->get(i,jlist[j]));
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) if(data->get(i,jlist[j])!=0) s+=mylgamma(data->get(i,jlist[j]));
+        return(s);
 }
 
 double State::sumlogLgammay(int pop, int i)
 {
-	double s=0;
-	vector<int> jlist=getIndInPop(pop);
-	for(unsigned int j=0;j<jlist.size();j++) if(data->get(i,jlist[j])!=0) s+=mylgamma(data->get(jlist[j],i));
-	return(s);
+        double s=0;
+        const vector<int> & jlist=getIndInPop(pop);
+        for(unsigned int j=0;j<jlist.size();j++) if(data->get(i,jlist[j])!=0) s+=mylgamma(data->get(jlist[j],i));
+        return(s);
 }
 
 void State::printX(ostream * out,bool perindiv)
@@ -1066,19 +1069,22 @@ void State::setprint(ostream * out)
 double State::posteriorProb(State * relstate)
 {
   //  cout<<"DEBUG: Calculating PP with "<<usecounts<<uselengths<<usesums<<useref<<endl;
-  double logp=psize.size() * log(prior->getAlpha());
-	for(unsigned int a=0;a<psize.size();a++) {
-		logp+=mylgamma(getPsize(a));
-		//		cout<<"DEBUG a="<<a<<" logp="<<logp<<endl;
-		if(usecounts && (modeltype==MODELTYPE_NORMALISED || modeltype==MODELTYPE_NORMALISEDMERGEONLY)) logp+=posteriorSetProb(a,relstate);
-		else if(usecounts && modeltype==MODELTYPE_INDIVIDUAL) logp+=posteriorIndSetProb(a);
-		else if(usecounts)logp+=posteriorSetProb(a); // Actually we do a lot of stuff in infmcmc that we don't need to if we use this model
-		//if(usecounts) logp+=posteriorSetProb(a);
-		if(uselengths) logp+=posteriorLengthSetProb(a);
-		if(usesums) logp+=posteriorNumChunksSetProb(a);
-		if(useref) logp+=posteriorRefSetProb(a);
+  const unsigned int popcount=psize.size();
+  double partial=0.0;
+#ifdef _OPENMP
+#pragma omp parallel for reduction(+:partial) schedule(dynamic) if(popcount>1)
+#endif
+	for(int a=0;a<(int)popcount;a++) {
+		double local=mylgamma(getPsize(a));
+		if(usecounts && (modeltype==MODELTYPE_NORMALISED || modeltype==MODELTYPE_NORMALISEDMERGEONLY)) local+=posteriorSetProb(a,relstate);
+		else if(usecounts && modeltype==MODELTYPE_INDIVIDUAL) local+=posteriorIndSetProb(a);
+		else if(usecounts) local+=posteriorSetProb(a);
+		if(uselengths) local+=posteriorLengthSetProb(a);
+		if(usesums) local+=posteriorNumChunksSetProb(a);
+		if(useref) local+=posteriorRefSetProb(a);
+		partial+=local;
 	}
-	return(logp);
+	return(popcount * log(prior->getAlpha()) + partial);
 }
 
 double State::posteriorSetProb(int a)
@@ -1169,15 +1175,15 @@ double State::posteriorSetProb(int a,State * relstate)
 	  if(epop<=0) continue;
 	  if(epop2<=0) continue;
 	  smod=0;
-	  double sumab=sumXab(a,b);
-	  double betaab=getBeta(a,b);
-	    vector<int> indina=getIndInPop(a);
-	    vector<int> indinb=getIndInPop(b);
-	    int relpop=relstate->ind[relstate->mergenewab];
-	    int relpopa=relstate->ind[indina[0]],relpopb=relstate->ind[indinb[0]];
+          double sumab=sumXab(a,b);
+          double betaab=getBeta(a,b);
+            const vector<int> & indina=getIndInPop(a);
+            const vector<int> & indinb=getIndInPop(b);
+            int relpop=relstate->ind[relstate->mergenewab];
+            int relpopa=relstate->ind[indina[0]],relpopb=relstate->ind[indinb[0]];
 	    //if(relpopa!=relpopb || relpopa!=relpop) continue;
 	    double psizea=0,psizeb=0,psizeab=0;
-	    vector<int> indinab=relstate->getIndInPop(relpop);
+            const vector<int> & indinab=relstate->getIndInPop(relpop);
 	      //if(nindiv(indina[0])>1 || nindiv(indinb[0])>1) break;
 	    if(getPsize(a)==(int)indina.size() && getPsize(b)==(int)indinb.size()) {
 	      if((a==ind[relstate->mergepreva] || a==ind[relstate->mergeprevb])&&
@@ -1343,12 +1349,12 @@ double State::posteriorLengthSetProb(int a,int b)
 
 double State::posteriorNumChunksSetProb(int a)
 {
-	double effsamplesize=getpriorNumChunksParam(2);
-	//effsamplesize=1.0;
-	vector<int> pa=getIndInPop(a);
-	double summu=0.0,sumlgamma=0.0, sumlpi=0.0,sumdat=0.0;
-	for(unsigned int c1=0;c1<pa.size();c1++){
-		summu+=mu(pa[c1]);
+        double effsamplesize=getpriorNumChunksParam(2);
+        //effsamplesize=1.0;
+        const vector<int> & pa=getIndInPop(a);
+        double summu=0.0,sumlgamma=0.0, sumlpi=0.0,sumdat=0.0;
+        for(unsigned int c1=0;c1<pa.size();c1++){
+                summu+=mu(pa[c1]);
 //		cout<<"mlg("<<effsamplesize*data->rowsum(pa[c1])<<")"<<endl;
 		sumlgamma+=mylgamma(effsamplesize*data->rowsum(pa[c1]));
 		sumlpi+=(effsamplesize*data->rowsum(pa[c1])-1) * log(mu(pa[c1]));
@@ -1625,14 +1631,22 @@ State::~State()
 
 void State::addCoincidence(vector< vector<double> > *vecin)
 {
-	for(int c1=0;c1<getP();c1++) {
-	  std::vector<int> ilist=getIndInPop(c1);
-	  for(unsigned int c2=0;c2<ilist.size();c2++) {
-	  for(unsigned int c3=c2;c3<ilist.size();c3++) {
-		vecin->at(ilist[c2])[ilist[c3]]++;
-		if(c3!=c2) vecin->at(ilist[c3])[ilist[c2]]++;
-	  }}
-	}
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic) if(getP()>1)
+#endif
+        for(int c1=0;c1<getP();c1++) {
+          const vector<int> & ilist=getIndInPop(c1);
+          for(unsigned int c2=0;c2<ilist.size();c2++) {
+            const int i2=ilist[c2];
+            vector<double> & row=vecin->at(i2);
+            row[i2]+=1.0;
+            for(unsigned int c3=c2+1;c3<ilist.size();c3++) {
+              const int i3=ilist[c3];
+              row[i3]+=1.0;
+              vecin->at(i3)[i2]+=1.0;
+            }
+          }
+        }
 }
 
 double State::getDistanceSq(vector< vector<double> > *meanX)
@@ -1648,11 +1662,11 @@ double State::getDistanceSq(vector< vector<double> > *meanX)
 
 double State::popDist(vector< vector<double> > *meanX,int pop,int indiv,double penalty)
 {
-	double td=0.0;
-	std::vector<int> ilist=getIndInPop(pop);
-	double mx;
-	for(unsigned int c1=0;c1<ilist.size();c1++) {if(indiv!=ilist[c1]) {
-	  mx=pow(meanX->at(indiv)[ilist[c1]],penalty);
+        double td=0.0;
+        const vector<int> & ilist=getIndInPop(pop);
+        double mx;
+        for(unsigned int c1=0;c1<ilist.size();c1++) {if(indiv!=ilist[c1]) {
+          mx=pow(meanX->at(indiv)[ilist[c1]],penalty);
 	  td+= mx*mx - (1.0 - mx)*(1.0 - mx);
 	}}
 	return(td);
@@ -1761,7 +1775,7 @@ void State::reorderIndiv(int pop,int from, int to)
 
 
 bool State::checkPopForIgnoredSuper(int a) {
-  vector<int> pa=getIndInPop(a);
+  const vector<int> & pa=getIndInPop(a);
   for(unsigned int c1=0;c1<pa.size();c1++) {
     if(getIgnore(pa[c1]) && pa.size()>1) return(true);
   }
